@@ -3,3 +3,6 @@ openai
 Pillow
 PyPDF2
 python-dotenv
+plotly
+fpdf2
+langchain-openai
