@@ -1,4 +1,29 @@
+# Python
 .env
 __pycache__/
+*.py[cod]
+*.pyo
 venv/
+.venv/
+*.pkl
+
+# IDE
 .vscode/
+.idea/
+
+# DB — don't commit the local SQLite file
+db/intelliblood.db
+
+# Trained agents
+trained_agents.pkl
+trained_agents_config.json
+
+# Frontend build artifacts
+frontend/node_modules/
+frontend/dist/
+frontend/.env
+frontend/.env.local
+
+# OS
+.DS_Store
+Thumbs.db

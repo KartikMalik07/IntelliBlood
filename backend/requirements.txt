@@ -1,0 +1,9 @@
+fastapi
+uvicorn[standard]
+python-multipart
+sse-starlette
+openai
+Pillow
+PyPDF2
+python-dotenv
+fpdf2
