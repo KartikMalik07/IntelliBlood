@@ -26,20 +26,12 @@ app = FastAPI(
 )
 
 # ── CORS ─────────────────────────────────────────────────────────────────────
-# In production set ALLOWED_ORIGINS=https://your-app.vercel.app
-# Multiple origins: comma-separated, e.g. "https://a.vercel.app,https://b.netlify.app"
-_raw_origins = os.getenv("ALLOWED_ORIGINS", "")
-_extra_origins = [o.strip() for o in _raw_origins.split(",") if o.strip()]
-_origins = [
-    "http://localhost:5173",
-    "http://127.0.0.1:5173",
-    "http://localhost:3000",
-] + _extra_origins
-
+# Allow all origins — this API is public and uses no cookies/sessions.
+# allow_credentials must be False when allow_origins=["*"] (Starlette rule).
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=_origins,
-    allow_credentials=True,
+    allow_origins=["*"],
+    allow_credentials=False,
     allow_methods=["*"],
     allow_headers=["*"],
 )
