@@ -6,6 +6,8 @@ import Upload from './pages/Upload.jsx'
 import Dashboard from './pages/Dashboard.jsx'
 import History from './pages/History.jsx'
 import Chat from './pages/Chat.jsx'
+import Diet from './pages/Diet.jsx'
+import Trends from './pages/Trends.jsx'
 
 export default function App() {
   const [disclaimerAccepted, setDisclaimerAccepted] = useState(
@@ -26,14 +28,18 @@ export default function App() {
         <Sidebar currentReport={currentReport} />
         <main className="main-content">
           <Routes>
-            <Route path="/"           element={<Upload setCurrentReport={setCurrentReport} />} />
-            <Route path="/dashboard"  element={<Dashboard currentReport={currentReport} setCurrentReport={setCurrentReport} />} />
-            <Route path="/history"    element={<History setCurrentReport={setCurrentReport} />} />
-            <Route path="/chat"       element={<Chat currentReport={currentReport} />} />
-            <Route path="*"           element={<Navigate to="/" replace />} />
+            <Route path="/"          element={<Upload setCurrentReport={setCurrentReport} />} />
+            <Route path="/dashboard" element={<Dashboard currentReport={currentReport} setCurrentReport={setCurrentReport} />} />
+            <Route path="/history"   element={<History setCurrentReport={setCurrentReport} />} />
+            <Route path="/chat"      element={<Chat currentReport={currentReport} />} />
+            <Route path="/diet"      element={<Diet currentReport={currentReport} />} />
+            <Route path="/trends"    element={<Trends />} />
+            <Route path="*"          element={<Navigate to="/" replace />} />
           </Routes>
         </main>
       </div>
     </BrowserRouter>
   )
 }
+
+

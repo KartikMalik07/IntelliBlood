@@ -1,6 +1,113 @@
-import { useState, useRef } from 'react'
+import { useState, useRef, useEffect } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { API_BASE } from '../lib/api.js'
+
+const HEALTH_FACTS = [
+  '💧 Staying well hydrated can improve blood viscosity and circulation.',
+  '🫀 Regular aerobic exercise increases HDL (good) cholesterol levels.',
+  '🥬 Vitamin C in citrus fruits dramatically boosts iron absorption.',
+  '😴 Poor sleep is linked to higher blood glucose and cortisol levels.',
+  '🧠 Omega-3 fatty acids support both brain function and lipid profiles.',
+  '☀️ Just 15–20 minutes of sunlight daily helps maintain Vitamin D levels.',
+  '🥗 A Mediterranean diet reduces inflammation markers like CRP and ESR.',
+  '🚶 Walking 30 minutes daily improves insulin sensitivity significantly.',
+  '🧄 Garlic contains allicin, which naturally helps lower blood pressure.',
+  '🫐 Berries are packed with antioxidants that protect blood vessel walls.',
+  '🥚 Eggs contain all essential amino acids — a complete protein source.',
+  '🍵 Green tea is rich in catechins that support healthy cholesterol levels.',
+  '💪 Resistance training raises basal metabolic rate and improves glucose control.',
+  '🌊 Deep breathing activates the parasympathetic system, reducing cortisol.',
+  '🌿 Turmeric (curcumin) has powerful anti-inflammatory effects on the body.',
+]
+
+const STEP_LABELS = [
+  'Extracting blood parameters…',
+  'Checking biomarker ranges…',
+  'Running AI interpretation…',
+  'Generating personalised insights…',
+  'Finalising your report…',
+]
+
+function BreathingLoader({ activeStep, progress }) {
+  const [factIdx, setFactIdx] = useState(0)
+  const [breathPhase, setBreathPhase] = useState('Breathe in…')
+
+  useEffect(() => {
+    const factsInterval = setInterval(() => {
+      setFactIdx(i => (i + 1) % HEALTH_FACTS.length)
+    }, 6000)
+    return () => clearInterval(factsInterval)
+  }, [])
+
+  useEffect(() => {
+    // 8-second breath cycle: 4s in, 2s hold, 4s out
+    const phases = [
+      { text: 'Breathe in…',  duration: 4000 },
+      { text: 'Hold…',        duration: 2000 },
+      { text: 'Breathe out…', duration: 4000 },
+    ]
+    let idx = 0
+    function tick() {
+      setBreathPhase(phases[idx].text)
+      const t = setTimeout(() => {
+        idx = (idx + 1) % phases.length
+        tick()
+      }, phases[idx].duration)
+      return t
+    }
+    const t = tick()
+    return () => clearTimeout(t)
+  }, [])
+
+  const stepLabel = activeStep > 0 && activeStep <= STEP_LABELS.length
+    ? STEP_LABELS[activeStep - 1]
+    : 'Initialising analysis…'
+
+  return (
+    <div className="card">
+      {/* Step indicator */}
+      <div style={{ textAlign: 'center', color: '#63b3ed', fontWeight: 600, marginBottom: 4 }}>
+        🔬 AI Analysis Running
+      </div>
+      <div style={{ textAlign: 'center', color: '#94a3b8', fontSize: '0.82rem', marginBottom: 12 }}>
+        {stepLabel}
+      </div>
+
+      {/* Progress bar */}
+      <div className="progress-bar-track" style={{ marginBottom: 24 }}>
+        <div className="progress-bar-fill" style={{ width: `${progress}%` }} />
+      </div>
+
+      {/* Step chips */}
+      <div className="steps-row" style={{ marginBottom: 28 }}>
+        {[1,2,3,4].map(s => (
+          <span key={s} className={`step ${
+            s < activeStep ? 'step-done' : s === activeStep ? 'step-active' : 'step-pending'
+          }`}>
+            {s < activeStep ? '✓ ' : ''}
+            {['🔬 Analyst','📚 Researcher','💡 Advisor','⚙️ Extraction'][s-1]}
+          </span>
+        ))}
+      </div>
+
+      {/* Breathing animation */}
+      <div className="breathe-wrapper">
+        <div className="breathe-circle-outer">
+          <div className="breathe-circle-inner" />
+        </div>
+        <div className="breathe-text">{breathPhase}</div>
+        <p className="breathe-sub">Take a moment to relax while we analyse your report</p>
+
+        {/* Health fact */}
+        <div className="facts-box">
+          <div key={factIdx} className="fact-item">
+            {HEALTH_FACTS[factIdx]}
+          </div>
+        </div>
+      </div>
+    </div>
+  )
+}
 
 const STEPS = [
   { step: 1, label: '🔬 Blood Test Analyst' },
@@ -188,30 +295,9 @@ export default function Upload({ setCurrentReport }) {
         <div className="alert alert-error" id="analyze-error">❌ {error}</div>
       )}
 
-      {/* ── Progress ─────────────────────────────────────────────────────── */}
+      {/* ── Breathing Loader + Health Facts ──────────────────────────────── */}
       {analyzing && (
-        <div className="card">
-          <div style={{ fontWeight: 600, marginBottom: 12, color: '#63b3ed' }}>
-            🔄 Running AI Analysis Pipeline…
-          </div>
-          <div className="progress-bar-track">
-            <div className="progress-bar-fill" style={{ width: `${progress}%` }} />
-          </div>
-          <div className="steps-row" style={{ marginTop: 14 }}>
-            {STEPS.map(({ step, label }) => (
-              <span
-                key={step}
-                className={`step ${
-                  step < activeStep ? 'step-done'
-                  : step === activeStep ? 'step-active'
-                  : 'step-pending'
-                }`}
-              >
-                {step < activeStep ? '✓ ' : ''}{label}
-              </span>
-            ))}
-          </div>
-        </div>
+        <BreathingLoader activeStep={activeStep} progress={progress} />
       )}
 
       {/* ── Analyze Button ────────────────────────────────────────────────── */}

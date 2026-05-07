@@ -14,7 +14,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from dotenv import load_dotenv
 
 import database as db
-from backend.routes import analyze, reports, chat
+from backend.routes import analyze, reports, chat, diet, trends
 
 load_dotenv()
 
@@ -45,7 +45,9 @@ async def startup():
 # ── Routers ──────────────────────────────────────────────────────────────────
 app.include_router(analyze.router, prefix="/api")
 app.include_router(reports.router, prefix="/api")
-app.include_router(chat.router, prefix="/api")
+app.include_router(chat.router,    prefix="/api")
+app.include_router(diet.router,    prefix="/api")
+app.include_router(trends.router,  prefix="/api")
 
 
 @app.get("/api/health")

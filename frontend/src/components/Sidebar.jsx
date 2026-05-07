@@ -5,6 +5,8 @@ const NAV = [
   { path: '/dashboard', icon: '📊', label: 'Dashboard' },
   { path: '/history',   icon: '📅', label: 'History' },
   { path: '/chat',      icon: '💬', label: 'Follow-Up Chat' },
+  { path: '/diet',      icon: '🥗', label: 'Diet Recommendations' },
+  { path: '/trends',    icon: '📈', label: 'Health Trends' },
 ]
 
 export default function Sidebar({ currentReport }) {
