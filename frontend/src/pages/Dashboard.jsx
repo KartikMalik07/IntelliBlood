@@ -1,12 +1,16 @@
 import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
+import {
+  LayoutDashboard, FlaskConical, BarChart2,
+  FileText, BookOpen, Lightbulb, Download,
+  Inbox, Upload,
+} from 'lucide-react'
 import GaugeChart from '../components/GaugeChart.jsx'
 import ParameterTable from '../components/ParameterTable.jsx'
 import ParameterChart from '../components/ParameterChart.jsx'
 import { API_BASE } from '../lib/api.js'
 
 function MarkdownProse({ text }) {
-  // Lightweight markdown → HTML: bold, headers, lists
   const html = (text || '')
     .replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>')
     .replace(/^#{1,3}\s(.+)$/gm, '<h3>$1</h3>')
@@ -16,11 +20,11 @@ function MarkdownProse({ text }) {
 }
 
 const TABS = [
-  { id: 'params',    label: '🧪 Parameters' },
-  { id: 'chart',     label: '📈 Charts' },
-  { id: 'analysis',  label: '🔬 Analysis' },
-  { id: 'research',  label: '📚 Research' },
-  { id: 'recs',      label: '💡 Recommendations' },
+  { id: 'params',   label: 'Parameters',      icon: FlaskConical },
+  { id: 'chart',    label: 'Charts',           icon: BarChart2 },
+  { id: 'analysis', label: 'Analysis',         icon: FileText },
+  { id: 'research', label: 'Research',         icon: BookOpen },
+  { id: 'recs',     label: 'Recommendations',  icon: Lightbulb },
 ]
 
 export default function Dashboard({ currentReport, setCurrentReport }) {
@@ -30,12 +34,12 @@ export default function Dashboard({ currentReport, setCurrentReport }) {
   if (!currentReport) {
     return (
       <div>
-        <h1 className="page-title">📊 Analysis Dashboard</h1>
+        <h1 className="page-title">Analysis Dashboard</h1>
         <div className="empty-state">
-          <div className="empty-icon">📭</div>
+          <div className="empty-icon-wrap"><Inbox size={40} strokeWidth={1.5} color="#475569" /></div>
           <p className="empty-text">No analysis loaded.<br />Go to <strong style={{ color: '#63b3ed' }}>Upload &amp; Analyze</strong> to get started.</p>
-          <button className="btn btn-secondary" onClick={() => navigate('/')} style={{ marginTop: 20 }}>
-            📤 Upload a Report
+          <button className="btn btn-secondary" onClick={() => navigate('/')} style={{ marginTop: 20, display: 'inline-flex', alignItems: 'center', gap: 8 }}>
+            <Upload size={15} /> Upload a Report
           </button>
         </div>
       </div>
@@ -46,7 +50,6 @@ export default function Dashboard({ currentReport, setCurrentReport }) {
   const score = risk?.score ?? 0
   const level = risk?.level ?? ''
 
-  // Parameter status counts
   const counts = { normal: 0, borderline: 0, abnormal: 0, unknown: 0 }
   ;(params || []).forEach(p => { counts[p.status || 'unknown'] = (counts[p.status || 'unknown'] || 0) + 1 })
 
@@ -56,92 +59,56 @@ export default function Dashboard({ currentReport, setCurrentReport }) {
 
   return (
     <div>
-      <h1 className="page-title">📊 Analysis Dashboard</h1>
-
-      {/* ── Patient Info + Gauge ─────────────────────────────────────────── */}
-      <div className="grid-2" style={{ marginBottom: 24 }}>
-        <div className="card" style={{ margin: 0 }}>
-          <div style={{ color: '#63b3ed', fontWeight: 700, fontSize: '1rem', marginBottom: 12 }}>👤 Patient Information</div>
-          <table style={{ fontSize: '0.88rem', borderCollapse: 'collapse', width: '100%' }}>
-            <tbody>
-              {[
-                ['Name', pi?.name || '—'],
-                ['Age', pi?.age ?? '—'],
-                ['Sex', pi?.sex || '—'],
-                ['Symptoms', pi?.symptoms || 'None reported'],
-                ['Medications', pi?.medications || 'None reported'],
-              ].map(([k, v]) => (
-                <tr key={k}>
-                  <td style={{ color: '#94a3b8', paddingRight: 12, paddingBottom: 6, fontWeight: 600, whiteSpace: 'nowrap' }}>{k}:</td>
-                  <td style={{ color: '#e2e8f0', paddingBottom: 6 }}>{v}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-          <div style={{ color: '#475569', fontSize: '0.75rem', marginTop: 8 }}>
-            Report #{currentReport.report_id}
-          </div>
+      {/* Header */}
+      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 24, flexWrap: 'wrap', gap: 12 }}>
+        <div>
+          <h1 className="page-title" style={{ marginBottom: 4 }}>Analysis Dashboard</h1>
+          {pi?.name && <p className="page-subtitle" style={{ marginBottom: 0 }}>Patient: <strong>{pi.name}</strong>{pi.age && ` · ${pi.age} yrs`}{pi.sex && ` · ${pi.sex}`}</p>}
         </div>
+        <button className="btn btn-secondary" onClick={handleDownloadPDF} style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+          <Download size={15} /> Export PDF
+        </button>
+      </div>
 
-        <div className="card" style={{ margin: 0, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-          <GaugeChart score={score} level={level} />
+      {/* Gauge + stat row */}
+      <div className="grid-2" style={{ marginBottom: 20 }}>
+        <div className="card" style={{ display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
+          <GaugeChart score={score} level={level} size={180} />
+        </div>
+        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
+          {[
+            { label: 'Normal',     value: counts.normal,     color: '#22c55e' },
+            { label: 'Borderline', value: counts.borderline, color: '#eab308' },
+            { label: 'Abnormal',   value: counts.abnormal,   color: '#ef4444' },
+            { label: 'Unknown',    value: counts.unknown,    color: '#64748b' },
+          ].map(({ label, value, color }) => (
+            <div key={label} className="card" style={{ textAlign: 'center', padding: '16px 12px' }}>
+              <div style={{ fontSize: '2rem', fontWeight: 800, color, lineHeight: 1 }}>{value}</div>
+              <div style={{ fontSize: '0.72rem', color: '#94a3b8', marginTop: 6, textTransform: 'uppercase', letterSpacing: '0.06em' }}>{label}</div>
+            </div>
+          ))}
         </div>
       </div>
 
-      {/* ── Metric Summary ────────────────────────────────────────────────── */}
-      <div className="metric-grid">
-        {[
-          { status: 'normal',     label: 'Normal',     icon: '✅', color: '#22c55e' },
-          { status: 'borderline', label: 'Borderline', icon: '⚠️', color: '#eab308' },
-          { status: 'abnormal',   label: 'Abnormal',   icon: '🔴', color: '#ef4444' },
-          { status: 'unknown',    label: 'Unknown',    icon: '❓', color: '#64748b' },
-        ].map(({ status, label, icon, color }) => (
-          <div key={status} className={`metric-card metric-${status}`}>
-            <div className="metric-number" style={{ color }}>{counts[status]}</div>
-            <div className="metric-label">{icon} {label}</div>
-          </div>
-        ))}
-      </div>
-
-      {/* ── Tabs ──────────────────────────────────────────────────────────── */}
-      <div className="tabs">
-        {TABS.map(t => (
+      {/* Tab strip */}
+      <div className="tabs" style={{ marginBottom: 16 }}>
+        {TABS.map(({ id, label, icon: Icon }) => (
           <button
-            key={t.id}
-            className={`tab ${activeTab === t.id ? 'active' : ''}`}
-            onClick={() => setActiveTab(t.id)}
-            id={`tab-${t.id}`}
+            key={id}
+            className={`tab ${activeTab === id ? 'active' : ''}`}
+            onClick={() => setActiveTab(id)}
+            style={{ display: 'flex', alignItems: 'center', gap: 6 }}
           >
-            {t.label}
+            <Icon size={14} strokeWidth={2} />{label}
           </button>
         ))}
       </div>
 
-      {activeTab === 'params' && (
-        <ParameterTable parameters={params || []} />
-      )}
-
-      {activeTab === 'chart' && (
-        <ParameterChart parameters={params || []} systems={risk?.systems || {}} />
-      )}
-
-      {activeTab === 'analysis' && (
-        <div className="card"><MarkdownProse text={pipeline?.analyst} /></div>
-      )}
-
-      {activeTab === 'research' && (
-        <div className="card"><MarkdownProse text={pipeline?.researcher} /></div>
-      )}
-
-      {activeTab === 'recs' && (
-        <div className="card"><MarkdownProse text={pipeline?.advisor} /></div>
-      )}
-
-      {/* ── Download PDF ─────────────────────────────────────────────────── */}
-      <hr className="divider" />
-      <button className="btn btn-primary" onClick={handleDownloadPDF} id="download-pdf-btn">
-        📥 &nbsp; Download PDF Report
-      </button>
+      {activeTab === 'params'   && <ParameterTable parameters={params || []} />}
+      {activeTab === 'chart'    && <ParameterChart parameters={params || []} />}
+      {activeTab === 'analysis' && <div className="card"><MarkdownProse text={pipeline?.analyst} /></div>}
+      {activeTab === 'research' && <div className="card"><MarkdownProse text={pipeline?.researcher} /></div>}
+      {activeTab === 'recs'     && <div className="card"><MarkdownProse text={pipeline?.advisor} /></div>}
     </div>
   )
 }

@@ -1,6 +1,8 @@
 import { useState, useRef, useEffect } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { API_BASE } from '../lib/api.js'
+import { useAuth } from '../contexts/AuthContext.jsx'
+
 
 const HEALTH_FACTS = [
   '💧 Staying well hydrated can improve blood viscosity and circulation.',
@@ -119,6 +121,7 @@ const STEPS = [
 export default function Upload({ setCurrentReport }) {
   const navigate = useNavigate()
   const fileRef  = useRef(null)
+  const { user } = useAuth()
 
   const [fileType, setFileType]     = useState('pdf')
   const [file, setFile]             = useState(null)
@@ -128,9 +131,10 @@ export default function Upload({ setCurrentReport }) {
   const [activeStep, setActiveStep] = useState(0)
   const [error, setError]           = useState('')
 
-  const [name, setName]           = useState('')
-  const [age, setAge]             = useState('')
-  const [sex, setSex]             = useState('')
+  // Pre-filled from user profile (still editable)
+  const [name, setName]           = useState(() => user?.name || '')
+  const [age, setAge]             = useState(() => user?.age  ? String(user.age) : '')
+  const [sex, setSex]             = useState(() => user?.sex  || '')
   const [symptoms, setSymptoms]   = useState('')
   const [medications, setMedications] = useState('')
 
@@ -154,7 +158,12 @@ export default function Upload({ setCurrentReport }) {
     form.append('medications', medications)
 
     try {
-      const resp = await fetch(`${API_BASE}/api/analyze`, { method: 'POST', body: form })
+      const token = localStorage.getItem('ib_token')
+      const resp = await fetch(`${API_BASE}/api/analyze`, {
+        method: 'POST',
+        body: form,
+        headers: token ? { 'Authorization': `Bearer ${token}` } : {},
+      })
       if (!resp.ok) throw new Error(`Server error ${resp.status}`)
       if (!resp.body) throw new Error('No response stream')
 

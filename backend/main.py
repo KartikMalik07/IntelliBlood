@@ -1,12 +1,8 @@
 """
 backend/main.py — IntelliBlood FastAPI Backend
-Exposes REST + SSE endpoints consumed by the React frontend.
 """
 
-import sys
-import os
-
-# ── Make shared modules importable ──────────────────────────────────────────
+import sys, os
 sys.path.insert(0, os.path.dirname(os.path.dirname(__file__)))
 
 from fastapi import FastAPI
@@ -15,41 +11,41 @@ from dotenv import load_dotenv
 
 import database as db
 from backend.routes import analyze, reports, chat, diet, trends
+from backend.routes import auth as auth_routes
+from backend.routes import admin as admin_routes
 
 load_dotenv()
 
-# ── App ──────────────────────────────────────────────────────────────────────
 app = FastAPI(
-    title="IntelliBlood API",
-    description="AI-powered blood test analysis backend",
-    version="1.0.0",
+    title       = "IntelliBlood API",
+    description = "AI-powered blood test analysis backend",
+    version     = "2.0.0",
 )
 
-# ── CORS ─────────────────────────────────────────────────────────────────────
-# Allow all origins — this API is public and uses no cookies/sessions.
-# allow_credentials must be False when allow_origins=["*"] (Starlette rule).
+# ── CORS ──────────────────────────────────────────────────────────────────────
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
-    allow_credentials=False,
-    allow_methods=["*"],
-    allow_headers=["*"],
+    allow_origins     = ["*"],
+    allow_credentials = False,
+    allow_methods     = ["*"],
+    allow_headers     = ["*"],
 )
 
-# ── DB init on startup ───────────────────────────────────────────────────────
+# ── DB init ───────────────────────────────────────────────────────────────────
 @app.on_event("startup")
 async def startup():
     db.init_db()
 
-
-# ── Routers ──────────────────────────────────────────────────────────────────
-app.include_router(analyze.router, prefix="/api")
-app.include_router(reports.router, prefix="/api")
-app.include_router(chat.router,    prefix="/api")
-app.include_router(diet.router,    prefix="/api")
-app.include_router(trends.router,  prefix="/api")
+# ── Routers ───────────────────────────────────────────────────────────────────
+app.include_router(auth_routes.router)          # /api/auth/*
+app.include_router(admin_routes.router)         # /api/admin/*
+app.include_router(analyze.router,  prefix="/api")
+app.include_router(reports.router,  prefix="/api")
+app.include_router(chat.router,     prefix="/api")
+app.include_router(diet.router,     prefix="/api")
+app.include_router(trends.router,   prefix="/api")
 
 
 @app.get("/api/health")
 async def health():
-    return {"status": "ok", "service": "IntelliBlood API"}
+    return {"status": "ok", "service": "IntelliBlood API", "version": "2.0.0"}

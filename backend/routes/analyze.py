@@ -1,29 +1,11 @@
 """
-backend/routes/analyze.py
-
-POST /api/analyze
-  Accepts a multipart form with:
-    - file       : PDF or image (jpg/png)
-    - file_type  : "pdf" | "image"
-    - name, age, sex, symptoms, medications (all optional strings)
-
-  Streams Server-Sent Events (SSE) with JSON payloads:
-    { "type": "progress", "step": 1, "message": "..." }
-    { "type": "progress", "step": 2, "message": "..." }
-    { "type": "progress", "step": 3, "message": "..." }
-    { "type": "done",     "report_id": 42, "data": { ...full result... } }
-    { "type": "error",    "message": "..." }
+backend/routes/analyze.py  (auth-protected version)
 """
 
-import sys
-import os
-import json
-import base64
-import tempfile
-
+import sys, os, json, base64, tempfile
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(__file__))))
 
-from fastapi import APIRouter, UploadFile, File, Form
+from fastapi import APIRouter, UploadFile, File, Form, Depends
 from fastapi.responses import StreamingResponse
 from PIL import Image
 import PyPDF2
@@ -33,22 +15,16 @@ from dotenv import load_dotenv
 
 import database as db
 from extractor import extract_parameters, compute_risk_score
-from pdf_export import generate_pdf_report
 from agents import run_analyst, run_researcher, run_advisor
+from backend.auth import get_current_user
 
 load_dotenv()
-
-router = APIRouter()
-
+router   = APIRouter()
 _api_key = os.getenv("OPENROUTER_API_KEY")
-_client = OpenAI(
-    base_url="https://openrouter.ai/api/v1", api_key=_api_key
-) if _api_key else None
+_client  = OpenAI(base_url="https://openrouter.ai/api/v1", api_key=_api_key) if _api_key else None
 
 
-# ── Helpers ──────────────────────────────────────────────────────────────────
-
-def _extract_pdf_text(path: str) -> str | None:
+def _extract_pdf_text(path):
     try:
         with open(path, "rb") as f:
             reader = PyPDF2.PdfReader(f)
@@ -62,137 +38,111 @@ def _extract_pdf_text(path: str) -> str | None:
         return None
 
 
-def _image_to_base64(path: str) -> str:
-    img = Image.open(path).convert("RGB")
+def _image_to_base64(path):
     from io import BytesIO
+    img = Image.open(path).convert("RGB")
     buf = BytesIO()
     img.save(buf, format="PNG")
     return base64.b64encode(buf.getvalue()).decode()
 
 
-def _build_patient_context(name, age, sex, symptoms, medications) -> str:
-    parts = []
-    if name:      parts.append(f"Name: {name}")
-    if age:       parts.append(f"Age: {age}")
-    if sex:       parts.append(f"Sex: {sex}")
-    if symptoms:  parts.append(f"Current symptoms: {symptoms}")
-    if medications: parts.append(f"Current medications: {medications}")
-    return ", ".join(parts) if parts else "No patient context provided."
+def _sse(payload): return f"data: {json.dumps(payload)}\n\n"
 
-
-def _sse(payload: dict) -> str:
-    return f"data: {json.dumps(payload)}\n\n"
-
-
-# ── Route ─────────────────────────────────────────────────────────────────────
 
 @router.post("/analyze")
 async def analyze_report(
-    file: UploadFile = File(...),
-    file_type: str   = Form("pdf"),
-    name:        str = Form(""),
-    age:         str = Form(""),
-    sex:         str = Form(""),
-    symptoms:    str = Form(""),
-    medications: str = Form(""),
+    file:        UploadFile = File(...),
+    file_type:   str        = Form("pdf"),
+    name:        str        = Form(""),
+    age:         str        = Form(""),
+    sex:         str        = Form(""),
+    symptoms:    str        = Form(""),
+    medications: str        = Form(""),
+    current_user: dict      = Depends(get_current_user),
 ):
-    """
-    Streams SSE events as the 3-agent pipeline executes.
-    """
     if not _client:
         async def err():
             yield _sse({"type": "error", "message": "OPENROUTER_API_KEY not configured."})
         return StreamingResponse(err(), media_type="text/event-stream")
 
     file_bytes = await file.read()
-    suffix = ".pdf" if file_type.lower() == "pdf" else ".png"
+    suffix     = ".pdf" if file_type.lower() == "pdf" else ".png"
+
+    # Pre-fill from user profile if form fields empty
+    eff_name = name.strip() or current_user.get("name", "")
+    eff_age  = age.strip()  or (str(current_user["age"]) if current_user.get("age") else "")
+    eff_sex  = sex.strip()  or current_user.get("sex", "")
 
     async def stream():
         tmp_path = None
         try:
-            # ── Save to temp file ─────────────────────────────────────────
             with tempfile.NamedTemporaryFile(delete=False, suffix=suffix) as tmp:
                 tmp.write(file_bytes)
                 tmp_path = tmp.name
 
-            # ── Extract text ──────────────────────────────────────────────
             report_text = None
             if file_type.lower() == "pdf":
                 report_text = _extract_pdf_text(tmp_path)
                 if not report_text:
-                    yield _sse({"type": "error",
-                                "message": "Could not extract text from PDF. Try uploading as an image."})
+                    yield _sse({"type": "error", "message": "Could not extract text from PDF. Try uploading as an image."})
                     return
             else:
                 yield _sse({"type": "progress", "step": 0, "message": "Running vision model on image..."})
-                b64 = _image_to_base64(tmp_path)
+                b64  = _image_to_base64(tmp_path)
                 resp = _client.chat.completions.create(
                     model="openai/gpt-4o-mini",
                     messages=[{"role": "user", "content": [
-                        {"type": "text",
-                         "text": "Extract all text from this blood test report image verbatim, preserving structure."},
-                        {"type": "image_url",
-                         "image_url": {"url": f"data:image/png;base64,{b64}"}},
+                        {"type": "text", "text": "Extract all text from this blood test report image verbatim, preserving structure."},
+                        {"type": "image_url", "image_url": {"url": f"data:image/png;base64,{b64}"}},
                     ]}],
                 )
                 report_text = resp.choices[0].message.content
 
-            patient_context = _build_patient_context(name, age, sex, symptoms, medications)
+            patient_ctx = ", ".join(filter(None, [
+                f"Name: {eff_name}" if eff_name else None,
+                f"Age: {eff_age}"   if eff_age  else None,
+                f"Sex: {eff_sex}"   if eff_sex  else None,
+                f"Symptoms: {symptoms}"     if symptoms    else None,
+                f"Medications: {medications}" if medications else None,
+            ])) or "No patient context provided."
 
-            # ── Agent 1 — Analyst ─────────────────────────────────────────
-            yield _sse({"type": "progress", "step": 1,
-                        "message": "🔬 Blood Test Analyst reviewing your report..."})
-            analyst_output = run_analyst(report_text, patient_context)
+            yield _sse({"type": "progress", "step": 1, "message": "🔬 Blood Test Analyst reviewing your report..."})
+            analyst_output = run_analyst(report_text, patient_ctx)
 
-            # ── Agent 2 — Researcher ──────────────────────────────────────
-            yield _sse({"type": "progress", "step": 2,
-                        "message": "📚 Medical Research Specialist finding context..."})
+            yield _sse({"type": "progress", "step": 2, "message": "📚 Research Specialist finding context..."})
             researcher_output = run_researcher(analyst_output)
 
-            # ── Agent 3 — Advisor ─────────────────────────────────────────
-            yield _sse({"type": "progress", "step": 3,
-                        "message": "💡 Health Advisor preparing recommendations..."})
-            advisor_output = run_advisor(analyst_output, researcher_output, patient_context)
+            yield _sse({"type": "progress", "step": 3, "message": "💡 Health Advisor preparing recommendations..."})
+            advisor_output = run_advisor(analyst_output, researcher_output, patient_ctx)
 
-            # ── Structured extraction + risk score ────────────────────────
-            yield _sse({"type": "progress", "step": 4,
-                        "message": "⚙️ Extracting structured parameters..."})
-            parameters = extract_parameters(
-                analyst_output + "\n\n" + report_text[:3000], _client
-            )
-            risk = compute_risk_score(parameters)
+            yield _sse({"type": "progress", "step": 4, "message": "⚙️ Extracting structured parameters..."})
+            parameters = extract_parameters(analyst_output + "\n\n" + report_text[:3000], _client)
+            risk       = compute_risk_score(parameters)
 
-            # ── Save to DB ────────────────────────────────────────────────
-            age_int = int(age) if age and age.isdigit() else None
+            age_int   = int(eff_age) if eff_age and eff_age.isdigit() else None
             report_id = db.save_report(
-                patient_name   = name,
-                patient_age    = age_int,
-                patient_sex    = sex,
-                symptoms       = symptoms,
-                medications    = medications,
-                raw_text       = report_text,
-                analysis_text  = analyst_output,
-                recommendations= advisor_output,
-                risk_score     = risk["score"],
-                risk_level     = risk["level"],
-                parameters     = parameters,
+                user_id         = current_user["id"],
+                patient_name    = eff_name,
+                patient_age     = age_int,
+                patient_sex     = eff_sex,
+                symptoms        = symptoms,
+                medications     = medications,
+                raw_text        = report_text,
+                analysis_text   = analyst_output,
+                recommendations = advisor_output,
+                risk_score      = risk["score"],
+                risk_level      = risk["level"],
+                parameters      = parameters,
             )
 
-            # ── Done ──────────────────────────────────────────────────────
             yield _sse({
                 "type": "done",
                 "report_id": report_id,
                 "data": {
-                    "report_id":  report_id,
-                    "patient_info": {
-                        "name": name, "age": age_int, "sex": sex,
-                        "symptoms": symptoms, "medications": medications,
-                    },
-                    "pipeline": {
-                        "analyst":    analyst_output,
-                        "researcher": researcher_output,
-                        "advisor":    advisor_output,
-                    },
+                    "report_id": report_id,
+                    "patient_info": {"name": eff_name, "age": age_int, "sex": eff_sex,
+                                     "symptoms": symptoms, "medications": medications},
+                    "pipeline": {"analyst": analyst_output, "researcher": researcher_output, "advisor": advisor_output},
                     "parameters": parameters,
                     "risk": risk,
                 },
@@ -205,5 +155,4 @@ async def analyze_report(
                 os.unlink(tmp_path)
 
     return StreamingResponse(stream(), media_type="text/event-stream",
-                             headers={"Cache-Control": "no-cache",
-                                      "X-Accel-Buffering": "no"})
+                             headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})
